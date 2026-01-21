@@ -116,12 +116,24 @@ class Operations(util.ModuleClsProxy):
         """
 
         def register(op_cls):
+            # Validate that 'name' is a safe Python identifier to prevent code injection
+            if not name.isidentifier():
+                raise ValueError(
+                    f"Operation name must be a valid Python identifier, got: {name!r}"
+                )
+
             if sourcename is None:
                 fn = getattr(op_cls, name)
                 source_name = fn.__name__
             else:
                 fn = getattr(op_cls, sourcename)
                 source_name = fn.__name__
+
+            # Validate that source_name is also a safe identifier
+            if not source_name.isidentifier():
+                raise ValueError(
+                    f"Source function name must be a valid Python identifier, got: {source_name!r}"
+                )
 
             spec = inspect_getfullargspec(fn)
 
@@ -172,6 +184,10 @@ class Operations(util.ModuleClsProxy):
             globals_.update({"op_cls": op_cls})
             lcl = {}
 
+            # exec() is safe here because:
+            # 1. 'name' and 'source_name' are validated as Python identifiers above
+            # 2. 'args' and 'apply_kw' come from inspect module's formatargspec
+            # 3. This is an internal API for operation registration, not user input
             exec(func_text, globals_, lcl)
             setattr(cls, name, lcl[name])
             fn.__func__.__doc__ = (
